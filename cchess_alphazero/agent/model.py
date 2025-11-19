@@ -5,13 +5,9 @@ from logging import getLogger
 
 import tensorflow as tf
 
-from keras.engine.topology import Input
-from keras.engine.training import Model
-from keras.layers.convolutional import Conv2D
-from keras.layers.core import Activation, Dense, Flatten
-from keras.layers.merge import Add
-from keras.layers.normalization import BatchNormalization
-from keras.regularizers import l2
+from tensorflow.keras.layers import Input, Conv2D, Activation, Dense, Flatten, Add, BatchNormalization
+from tensorflow.keras.models import Model
+from tensorflow.keras.regularizers import l2
 
 from cchess_alphazero.agent.api import CChessModelAPI
 from cchess_alphazero.config import Config
@@ -26,16 +22,17 @@ class CChessModel:
         self.model = None  # type: Model
         self.digest = None
         self.n_labels = len(ActionLabelsRed)
-        self.graph = None
+        # self.graph = None
         self.api = None
 
     def build(self):
         mc = self.config.model
         in_x = x = Input((14, 10, 9)) # 14 x 10 x 9
+        # in_x = x = Input((10, 9, 14)) # 14 x 10 x 9
 
         # (batch, channels, height, width)
         x = Conv2D(filters=mc.cnn_filter_num, kernel_size=mc.cnn_first_filter_size, padding="same",
-                   data_format="channels_first", use_bias=False, kernel_regularizer=l2(mc.l2_reg),
+                   data_format="channels_last", use_bias=False, kernel_regularizer=l2(mc.l2_reg),
                    name="input_conv-"+str(mc.cnn_first_filter_size)+"-"+str(mc.cnn_filter_num))(x)
         x = BatchNormalization(axis=1, name="input_batchnorm")(x)
         x = Activation("relu", name="input_relu")(x)
@@ -46,7 +43,7 @@ class CChessModel:
         res_out = x
 
         # for policy output
-        x = Conv2D(filters=4, kernel_size=1, data_format="channels_first", use_bias=False, 
+        x = Conv2D(filters=4, kernel_size=1, data_format="channels_last", use_bias=False, 
                     kernel_regularizer=l2(mc.l2_reg), name="policy_conv-1-2")(res_out)
         x = BatchNormalization(axis=1, name="policy_batchnorm")(x)
         x = Activation("relu", name="policy_relu")(x)
@@ -54,7 +51,7 @@ class CChessModel:
         policy_out = Dense(self.n_labels, kernel_regularizer=l2(mc.l2_reg), activation="softmax", name="policy_out")(x)
 
         # for value output
-        x = Conv2D(filters=2, kernel_size=1, data_format="channels_first", use_bias=False, 
+        x = Conv2D(filters=2, kernel_size=1, data_format="channels_last", use_bias=False, 
                     kernel_regularizer=l2(mc.l2_reg), name="value_conv-1-4")(res_out)
         x = BatchNormalization(axis=1, name="value_batchnorm")(x)
         x = Activation("relu",name="value_relu")(x)
@@ -63,19 +60,19 @@ class CChessModel:
         value_out = Dense(1, kernel_regularizer=l2(mc.l2_reg), activation="tanh", name="value_out")(x)
 
         self.model = Model(in_x, [policy_out, value_out], name="cchess_model")
-        self.graph = tf.get_default_graph()
+        # self.graph = tf.get_default_graph()
 
     def _build_residual_block(self, x, index):
         mc = self.config.model
         in_x = x
         res_name = "res" + str(index)
         x = Conv2D(filters=mc.cnn_filter_num, kernel_size=mc.cnn_filter_size, padding="same",
-                   data_format="channels_first", use_bias=False, kernel_regularizer=l2(mc.l2_reg), 
+                   data_format="channels_last", use_bias=False, kernel_regularizer=l2(mc.l2_reg), 
                    name=res_name+"_conv1-"+str(mc.cnn_filter_size)+"-"+str(mc.cnn_filter_num))(x)
         x = BatchNormalization(axis=1, name=res_name+"_batchnorm1")(x)
         x = Activation("relu",name=res_name+"_relu1")(x)
         x = Conv2D(filters=mc.cnn_filter_num, kernel_size=mc.cnn_filter_size, padding="same",
-                   data_format="channels_first", use_bias=False, kernel_regularizer=l2(mc.l2_reg), 
+                   data_format="channels_last", use_bias=False, kernel_regularizer=l2(mc.l2_reg), 
                    name=res_name+"_conv2-"+str(mc.cnn_filter_size)+"-"+str(mc.cnn_filter_num))(x)
         x = BatchNormalization(axis=1, name="res"+str(index)+"_batchnorm2")(x)
         x = Add(name=res_name+"_add")([in_x, x])
@@ -99,7 +96,7 @@ class CChessModel:
                 self.model = Model.from_config(json.load(f))
             self.model.load_weights(weight_path)
             self.digest = self.fetch_digest(weight_path)
-            self.graph = tf.get_default_graph()
+            # self.graph = tf.keras.backend.get_graph()
             logger.debug(f"loaded model digest = {self.digest}")
             return True
         else:
